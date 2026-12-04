@@ -3,7 +3,7 @@ Contributors: jfwenisch
 Tags: oidc, openid-connect, sso, authentication, oauth2
 Requires at least: 5.6
 Tested up to: 7.1.5
-Stable tag: 3.1.0
+Stable tag: 3.1.1
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -120,6 +120,11 @@ Yes. Register a public client and use either an `https` redirect (Android App Li
 Yes. Keystone OIDC provides filters to allow or deny sign-in (`keystone_oidc_authorize_user`), re-check users on refresh (`keystone_oidc_refresh_allowed`), add custom claims to the ID token, access token and UserInfo response, and change token lifetimes. `KEYSTONE_OIDC_Token_Manager::revoke_user_tokens()` revokes a user's tokens, which also happens automatically when a user is deleted or changes their password. See the "Extending with hooks" page in the documentation.
 
 == Changelog ==
+
+= 3.1.1 =
+### [3.1.1](https://github.com/wenisch-tech/wordpress-keystone-oidc/compare/v3.1.0...v3.1.1) (2026-12-04)
+
+
 
 = 3.1.0 =
 ## [3.1.0](https://github.com/wenisch-tech/wordpress-keystone-oidc/compare/v3.0.1...v3.1.0) (2026-11-20)
