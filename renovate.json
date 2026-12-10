@@ -1,3 +1,10 @@
 {
-  "$schema": "https://docs.renovatebot.com/renovate-schema.json"
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "packageRules": [
+    {
+      "description": "@docusaurus/theme-mermaid 3.x peer-depends on @mermaid-js/layout-elk ^0.1.9 (mermaid 11). Lift once Docusaurus supports newer versions.",
+      "matchPackageNames": ["@mermaid-js/layout-elk"],
+      "allowedVersions": "<0.2.0"
+    }
+  ]
 }
