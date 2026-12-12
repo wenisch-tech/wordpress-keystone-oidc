@@ -3,7 +3,7 @@
  * Plugin Name: Keystone OIDC
  * Plugin URI: https://github.com/wenisch-tech/wordpress-keystone-oidc
  * Description: Turn your WordPress site into an OIDC identity provider and manage unlimited clients through a simple admin panel.
- * Version: 3.1.3
+ * Version: 3.2.0
  * Requires at least: 5.6
  * Requires PHP: 7.4
  * Author: Jean-Fabian Wenisch
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'KEYSTONE_OIDC_VERSION', '3.1.3' );
+define( 'KEYSTONE_OIDC_VERSION', '3.2.0' );
 // Bump when the database schema changes; triggers KEYSTONE_OIDC_Client_Manager::maybe_upgrade().
 define( 'KEYSTONE_OIDC_DB_VERSION', '3' );
 define( 'KEYSTONE_OIDC_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
