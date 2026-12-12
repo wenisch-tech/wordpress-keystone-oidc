@@ -203,6 +203,16 @@ $keystone_oidc_title = $keystone_oidc_is_edit
 						<p class="description"><?php esc_html_e( 'The "openid" scope is always required.', 'keystone-oidc' ); ?></p>
 					</td>
 				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Consent', 'keystone-oidc' ); ?></th>
+					<td>
+						<label>
+							<input type="checkbox" name="skip_consent" value="1" <?php checked( $keystone_oidc_is_edit && ! empty( $client->skip_consent ) ); ?>>
+							<?php esc_html_e( 'Skip consent', 'keystone-oidc' ); ?>
+						</label>
+						<p class="description"><?php esc_html_e( 'Signed-in users reach the application without being asked to approve access. Enable this only for applications you operate yourself. Public clients are still asked unless the redirect URI uses https.', 'keystone-oidc' ); ?></p>
+					</td>
+				</tr>
 			</table>
 
 			<p class="submit">

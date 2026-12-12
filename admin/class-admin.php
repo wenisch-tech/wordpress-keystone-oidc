@@ -219,6 +219,7 @@ class KEYSTONE_OIDC_Admin {
 		$redirect_uris = isset( $_POST['redirect_uris'] ) ? sanitize_textarea_field( wp_unslash( $_POST['redirect_uris'] ) ) : '';
 		$scopes        = isset( $_POST['allowed_scopes'] ) ? sanitize_text_field( wp_unslash( $_POST['allowed_scopes'] ) ) : 'openid profile email';
 		$client_type   = KEYSTONE_OIDC_Client_Manager::sanitize_client_type( isset( $_POST['client_type'] ) ? sanitize_text_field( wp_unslash( $_POST['client_type'] ) ) : 'confidential' );
+		$skip_consent  = ! empty( $_POST['skip_consent'] );
 		// phpcs:enable
 
 		if ( empty( $name ) || empty( $redirect_uris ) ) {
@@ -241,7 +242,7 @@ class KEYSTONE_OIDC_Admin {
 
 		if ( $client_id ) {
 			// Update existing.
-			$result = KEYSTONE_OIDC_Client_Manager::update_client( $client_id, $name, $uris, $scopes, $client_type );
+			$result = KEYSTONE_OIDC_Client_Manager::update_client( $client_id, $name, $uris, $scopes, $client_type, $skip_consent );
 			if ( is_wp_error( $result ) ) {
 				$error_code = 'invalid_redirect_uri' === $result->get_error_code() ? 'invalid_redirect_uri' : 'db_error';
 				wp_safe_redirect( $this->get_client_redirect_url( $client_id, array( 'error' => $error_code ) ) );
@@ -250,7 +251,7 @@ class KEYSTONE_OIDC_Admin {
 			wp_safe_redirect( $this->get_client_redirect_url( $client_id, array( 'updated' => '1' ) ) );
 		} else {
 			// Create new.
-			$result = KEYSTONE_OIDC_Client_Manager::create_client( $name, $uris, $scopes, $client_type );
+			$result = KEYSTONE_OIDC_Client_Manager::create_client( $name, $uris, $scopes, $client_type, $skip_consent );
 			if ( is_wp_error( $result ) ) {
 				$error_code = 'invalid_redirect_uri' === $result->get_error_code() ? 'invalid_redirect_uri' : 'db_error';
 				wp_safe_redirect( add_query_arg( array( 'page' => 'wp-oidc-add-client', 'error' => $error_code ), admin_url( 'admin.php' ) ) );

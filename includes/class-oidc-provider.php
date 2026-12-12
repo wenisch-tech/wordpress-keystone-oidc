@@ -220,6 +220,7 @@ class KEYSTONE_OIDC_Provider {
 		$nonce                 = isset( $_GET['nonce'] ) ? sanitize_text_field( wp_unslash( $_GET['nonce'] ) ) : null;
 		$code_challenge        = isset( $_GET['code_challenge'] ) ? sanitize_text_field( wp_unslash( $_GET['code_challenge'] ) ) : null;
 		$code_challenge_method = isset( $_GET['code_challenge_method'] ) ? sanitize_text_field( wp_unslash( $_GET['code_challenge_method'] ) ) : null;
+		$prompt                = isset( $_GET['prompt'] ) ? sanitize_text_field( wp_unslash( $_GET['prompt'] ) ) : '';
 		if ( isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'] ) {
 			$state                 = isset( $_POST['state'] ) ? keystone_oidc_sanitize_oauth2_state( wp_unslash( $_POST['state'] ) ) : $state;
 			$nonce                 = isset( $_POST['nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['nonce'] ) ) : $nonce;
@@ -269,7 +270,18 @@ class KEYSTONE_OIDC_Provider {
 		$allowed_scopes = array_merge( array( 'openid' ), explode( ' ', (string) $client->allowed_scopes ) );
 		$scope          = implode( ' ', array_values( array_intersect( $requested_scopes, $allowed_scopes ) ) );
 
+		$prompts = array_filter( explode( ' ', $prompt ) );
+		if ( in_array( 'none', $prompts, true ) && count( $prompts ) > 1 ) {
+			$this->redirect_with_error( $redirect_uri, 'invalid_request', 'prompt=none cannot be combined with other values.', $state );
+			return;
+		}
+
 		if ( ! is_user_logged_in() ) {
+			if ( in_array( 'none', $prompts, true ) ) {
+				$this->redirect_with_error( $redirect_uri, 'login_required', 'The user is not logged in.', $state );
+				return;
+			}
+
 			$authorize_params = array_filter(
 				array(
 					'response_type'         => $response_type,
@@ -280,6 +292,7 @@ class KEYSTONE_OIDC_Provider {
 					'nonce'                 => $nonce,
 					'code_challenge'        => $code_challenge,
 					'code_challenge_method' => $code_challenge_method,
+					'prompt'                => $prompt,
 				)
 			);
 			$authorize_url = add_query_arg( $authorize_params, self::get_endpoint_url( 'oauth/authorize' ) );
@@ -311,7 +324,17 @@ class KEYSTONE_OIDC_Provider {
 			return;
 		}
 
-		$this->render_consent_page( $client, $scope, $state, $nonce, $redirect_uri, $code_challenge, $code_challenge_method );
+		if ( ! in_array( 'consent', $prompts, true ) && KEYSTONE_OIDC_Client_Manager::can_skip_consent( $client, $redirect_uri ) ) {
+			$this->issue_code_and_redirect( $client_id, $redirect_uri, $scope, $state, $nonce, $code_challenge, $code_challenge_method );
+			return;
+		}
+
+		if ( in_array( 'none', $prompts, true ) ) {
+			$this->redirect_with_error( $redirect_uri, 'consent_required', 'User consent is required.', $state );
+			return;
+		}
+
+		$this->render_consent_page( $client, $scope, $state, $nonce, $redirect_uri, $code_challenge, $code_challenge_method, $prompt );
 	}
 
 	private function handle_authorize_post( $client_id, $redirect_uri, $scope, $state, $nonce, $code_challenge, $code_challenge_method ) {
@@ -321,13 +344,20 @@ class KEYSTONE_OIDC_Provider {
 			wp_die( esc_html__( 'Security check failed.', 'keystone-oidc' ) );
 		}
 
-		$user_id = get_current_user_id();
-
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing
 		if ( isset( $_POST['authorize'] ) && 'deny' === sanitize_text_field( wp_unslash( $_POST['authorize'] ) ) ) {
 			$this->redirect_with_error( $redirect_uri, 'access_denied', 'User denied authorization.', $state );
 			return;
 		}
+
+		$this->issue_code_and_redirect( $client_id, $redirect_uri, $scope, $state, $nonce, $code_challenge, $code_challenge_method );
+	}
+
+	/**
+	 * Issue an authorization code for the current user and send it to the client.
+	 */
+	private function issue_code_and_redirect( $client_id, $redirect_uri, $scope, $state, $nonce, $code_challenge, $code_challenge_method ) {
+		$user_id = get_current_user_id();
 
 		$code = KEYSTONE_OIDC_Token_Manager::generate_auth_code( $client_id, $user_id, $redirect_uri, $scope, $nonce, $code_challenge, $code_challenge_method );
 
@@ -336,11 +366,13 @@ class KEYSTONE_OIDC_Provider {
 			$params['state'] = $state;
 		}
 
+		// The response carries a code, so it must never be cached.
+		nocache_headers();
 		wp_redirect( add_query_arg( $params, $redirect_uri ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
 		exit;
 	}
 
-	private function render_consent_page( $client, $scope, $state, $nonce, $redirect_uri, $code_challenge, $code_challenge_method ) {
+	private function render_consent_page( $client, $scope, $state, $nonce, $redirect_uri, $code_challenge, $code_challenge_method, $prompt ) {
 		$user             = wp_get_current_user();
 		$scope_labels     = array(
 			'openid'  => __( 'Verify your identity', 'keystone-oidc' ),
@@ -360,6 +392,7 @@ class KEYSTONE_OIDC_Provider {
 					'nonce'                 => $nonce,
 					'code_challenge'        => $code_challenge,
 					'code_challenge_method' => $code_challenge_method,
+					'prompt'                => $prompt,
 				)
 			),
 			self::get_endpoint_url( 'oauth/authorize' )

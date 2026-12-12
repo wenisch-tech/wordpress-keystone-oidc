@@ -24,6 +24,7 @@ After that the plaintext can't be recovered, only reset.
 - The authorize endpoint only redirects an error back to the client after the `redirect_uri` has been verified against the registered list.
 - PKCE values are validated against RFC 7636 (43-128 unreserved characters). Unknown challenge methods are rejected.
 - Refresh tokens rotate on every use.
+- The consent screen can be skipped per client (*Skip consent*, off by default). A signed-in user then gets no prompt when an application requests a code, so enable it only for applications you operate. Redirect URI matching, PKCE, scope limits and `keystone_oidc_authorize_user` still apply. Public clients are only skipped for `https` redirect URIs ([RFC 8252 section 8.6](https://www.rfc-editor.org/rfc/rfc8252#section-8.6)).
 - A user's tokens are revoked automatically when the user is deleted, resets their password or changes it. Refresh tokens of deleted users are always rejected.
 - Sites can add their own rules (for example blocking banned users) with the [`keystone_oidc_authorize_user`](Extending.md#keystone_oidc_authorize_user) and [`keystone_oidc_refresh_allowed`](Extending.md#keystone_oidc_refresh_allowed) filters.
 - Rotating the signing keys invalidates every issued JWT at once.

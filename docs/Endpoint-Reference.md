@@ -44,6 +44,9 @@ For clients that derive Keycloak-style paths, `/protocol/openid-connect/auth`, `
 | `nonce` | recommended | Included in the ID token |
 | `code_challenge` | public: yes | Base64url challenge, 43-128 characters |
 | `code_challenge_method` | public: `S256` | `S256` or `plain` (confidential clients only) |
+| `prompt` | no | `consent` always shows the consent screen. `none` never shows any page |
+
+With `prompt=none` the endpoint redirects back with `error=login_required` if the user is not logged in, or `error=consent_required` if the consent screen would be needed (the client does not have [Skip consent](Admin-Guide.md#add-or-edit-a-client) in effect). Combining `none` with another value returns `invalid_request`. `prompt=login` and `max_age` are not supported and are ignored.
 
 ## Token
 

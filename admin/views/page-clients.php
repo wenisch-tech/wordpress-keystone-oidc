@@ -73,6 +73,9 @@ $keystone_oidc_deleted = isset( $_GET['deleted'] ) && '1' === $_GET['deleted'];
 						</td>
 						<td class="column-type">
 							<?php echo KEYSTONE_OIDC_Client_Manager::is_public( $keystone_oidc_client_row ) ? esc_html__( 'Public', 'keystone-oidc' ) : esc_html__( 'Confidential', 'keystone-oidc' ); ?>
+							<?php if ( ! empty( $keystone_oidc_client_row->skip_consent ) ) : ?>
+								<span class="wp-oidc-scope-badge"><?php esc_html_e( 'Skip consent', 'keystone-oidc' ); ?></span>
+							<?php endif; ?>
 						</td>
 						<td class="column-scopes">
 							<?php

@@ -18,6 +18,7 @@ title: Admin guide
 - *Redirect URIs*: exact match, one per line, no wildcards. Public clients (native apps) may also use a reverse-domain scheme such as `com.example.app:/oauth2redirect`, see [Native apps](Client-Types.md#native-apps-private-use-uri-schemes). Invalid URIs are rejected when you save.
 - *Client Type*: *Confidential* or *Public*. See [Client types](Client-Types.md).
 - *Allowed Scopes*: which scopes the client may request. `openid` is always included.
+- *Skip consent*: signed-in users reach the application without the consent screen. Off by default. Enable it only for applications you operate yourself. A public client is only skipped when the request's redirect URI uses `https`; with a custom scheme or `http` the screen is still shown, because another app could claim that URI. The client list marks these clients with a *Skip consent* badge.
 
 **Danger zone**
 - **Delete Client** permanently removes the client and all of its codes and tokens.

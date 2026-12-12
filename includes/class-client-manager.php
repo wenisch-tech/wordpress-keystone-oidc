@@ -57,6 +57,7 @@ class KEYSTONE_OIDC_Client_Manager {
 				redirect_uris LONGTEXT        NOT NULL,
 				allowed_scopes VARCHAR(500)   NOT NULL DEFAULT 'openid profile email',
 				client_type   VARCHAR(20)     NOT NULL DEFAULT 'confidential',
+				skip_consent  TINYINT(1)      NOT NULL DEFAULT 0,
 				created_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
 				updated_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 				PRIMARY KEY (id),
@@ -103,7 +104,8 @@ class KEYSTONE_OIDC_Client_Manager {
 
 	/**
 	 * Run schema upgrades for installs that updated without re-activating.
-	 * dbDelta adds the client_type column; existing rows default to 'confidential'.
+	 * dbDelta adds missing columns; existing rows default to client_type 'confidential'
+	 * and skip_consent 0.
 	 */
 	public static function maybe_upgrade() {
 		if ( get_option( 'keystone_oidc_db_version' ) === KEYSTONE_OIDC_DB_VERSION ) {
@@ -185,6 +187,24 @@ class KEYSTONE_OIDC_Client_Manager {
 	 */
 	public static function is_public( $client ) {
 		return isset( $client->client_type ) && 'public' === $client->client_type;
+	}
+
+	/**
+	 * Whether an authorization request may be answered without the consent screen.
+	 *
+	 * The client must have "Skip consent" enabled. A public client has no secret,
+	 * so only an https redirect_uri identifies it well enough: custom schemes and
+	 * http loopback URIs can be claimed by another app (RFC 8252 section 8.6).
+	 *
+	 * @param object $client       Client row.
+	 * @param string $redirect_uri Validated redirect URI of the request.
+	 * @return bool
+	 */
+	public static function can_skip_consent( $client, $redirect_uri ) {
+		if ( empty( $client->skip_consent ) ) {
+			return false;
+		}
+		return ! self::is_public( $client ) || 0 === stripos( $redirect_uri, 'https://' );
 	}
 
 	/**
@@ -278,9 +298,10 @@ class KEYSTONE_OIDC_Client_Manager {
 	 * @param array  $redirect_uris Array of redirect URIs.
 	 * @param string $allowed_scopes Space-separated scopes.
 	 * @param string $client_type   'confidential' (default) or 'public'.
+	 * @param bool   $skip_consent  Whether users are signed in without the consent screen.
 	 * @return array|WP_Error Array with 'client_id' and 'client_secret' (plaintext) on success.
 	 */
-	public static function create_client( $name, array $redirect_uris, $allowed_scopes = 'openid profile email', $client_type = 'confidential' ) {
+	public static function create_client( $name, array $redirect_uris, $allowed_scopes = 'openid profile email', $client_type = 'confidential', $skip_consent = false ) {
 		global $wpdb;
 
 		$redirect_uris = self::sanitize_redirect_uris( $redirect_uris, $client_type );
@@ -302,8 +323,9 @@ class KEYSTONE_OIDC_Client_Manager {
 				'redirect_uris' => wp_json_encode( $redirect_uris ),
 				'allowed_scopes' => sanitize_text_field( $allowed_scopes ),
 				'client_type'   => self::sanitize_client_type( $client_type ),
+				'skip_consent'  => $skip_consent ? 1 : 0,
 			),
-			array( '%s', '%s', '%s', '%s', '%s', '%s' )
+			array( '%s', '%s', '%s', '%s', '%s', '%s', '%d' )
 		);
 
 		if ( false === $result ) {
@@ -326,9 +348,10 @@ class KEYSTONE_OIDC_Client_Manager {
 	 * @param array  $redirect_uris  Array of redirect URIs.
 	 * @param string $allowed_scopes Space-separated scopes.
 	 * @param string $client_type    'confidential' or 'public'.
+	 * @param bool|null $skip_consent Skip the consent screen; null keeps the stored value.
 	 * @return bool|WP_Error
 	 */
-	public static function update_client( $client_id, $name, array $redirect_uris, $allowed_scopes, $client_type = 'confidential' ) {
+	public static function update_client( $client_id, $name, array $redirect_uris, $allowed_scopes, $client_type = 'confidential', $skip_consent = null ) {
 		global $wpdb;
 
 		$redirect_uris = self::sanitize_redirect_uris( $redirect_uris, $client_type );
@@ -336,17 +359,24 @@ class KEYSTONE_OIDC_Client_Manager {
 			return $redirect_uris;
 		}
 
+		$data    = array(
+			'client_name'    => sanitize_text_field( $name ),
+			'redirect_uris'  => wp_json_encode( $redirect_uris ),
+			'allowed_scopes' => sanitize_text_field( $allowed_scopes ),
+			'client_type'    => self::sanitize_client_type( $client_type ),
+		);
+		$formats = array( '%s', '%s', '%s', '%s' );
+		if ( null !== $skip_consent ) {
+			$data['skip_consent'] = $skip_consent ? 1 : 0;
+			$formats[]            = '%d';
+		}
+
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$result = $wpdb->update(
 			$wpdb->prefix . self::TABLE_CLIENTS,
-			array(
-				'client_name'   => sanitize_text_field( $name ),
-				'redirect_uris' => wp_json_encode( $redirect_uris ),
-				'allowed_scopes' => sanitize_text_field( $allowed_scopes ),
-				'client_type'   => self::sanitize_client_type( $client_type ),
-			),
+			$data,
 			array( 'client_id' => $client_id ),
-			array( '%s', '%s', '%s', '%s' ),
+			$formats,
 			array( '%s' )
 		);
 

@@ -115,6 +115,10 @@ A confidential client is a server-side application that can keep a secret. A pub
 
 Yes. Register a public client and use either an `https` redirect (Android App Links / iOS Universal Links) or a reverse-domain private-use scheme such as `com.example.app:/oauth2redirect` (RFC 8252). PKCE with S256 is mandatory for public clients.
 
+= Can users sign in without approving access every time? =
+
+Yes. Enable **Skip consent** on the client. Signed-in WordPress users then reach that application directly. It is off by default; enable it only for applications you operate yourself. Public clients are only skipped when they use an `https` redirect URI.
+
 = Can I customize who may sign in or what is in the tokens? =
 
 Yes. Keystone OIDC provides filters to allow or deny sign-in (`keystone_oidc_authorize_user`), re-check users on refresh (`keystone_oidc_refresh_allowed`), add custom claims to the ID token, access token and UserInfo response, and change token lifetimes. `KEYSTONE_OIDC_Token_Manager::revoke_user_tokens()` revokes a user's tokens, which also happens automatically when a user is deleted or changes their password. See the "Extending with hooks" page in the documentation.

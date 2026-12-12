@@ -15,7 +15,7 @@ Keystone OIDC is open source (GPL v2 or later), will stay open source and no fun
 
 ## What it does
 
-- Authorization Code flow with PKCE (`S256` and `plain`), refresh tokens with single-use rotation, and a consent screen.
+- Authorization Code flow with PKCE (`S256` and `plain`), refresh tokens with single-use rotation, and a consent screen that can be skipped per client for your own applications.
 - RS256-signed access and ID tokens, a JWKS endpoint and an OIDC discovery document.
 - Several clients, each either confidential (client secret) or public (no secret, PKCE required). Native apps can use `https` redirects or reverse-domain schemes such as `com.example.app:/callback`.
 - Scopes `openid`, `profile`, `email` and `roles`.

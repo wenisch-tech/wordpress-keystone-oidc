@@ -22,7 +22,7 @@ sequenceDiagram
 
 1. The client sends the browser to `/oauth/authorize`.
 2. If the user isn't logged in, the normal WordPress login runs and returns to the authorize endpoint.
-3. The consent screen lists the requested scopes. The user chooses **Allow** or **Deny**.
+3. The consent screen lists the requested scopes. The user chooses **Allow** or **Deny**. Clients with [Skip consent](Admin-Guide.md#add-or-edit-a-client) enabled get the code right away, without this screen.
 4. On approval a single-use **authorization code** (valid 10 minutes) is issued and the browser is redirected to the registered `redirect_uri`.
 5. The client exchanges the code at `/oauth/token`. How it proves its identity depends on the [client type](Client-Types.md).
 6. The plugin returns an access token and an ID token (RS256 JWTs) and a refresh token.
