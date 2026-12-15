@@ -492,6 +492,9 @@ class KEYSTONE_OIDC_Token_Manager {
 			++$count;
 		}
 
+		// Revoking access also withdraws remembered consent, so the next sign-in asks again.
+		KEYSTONE_OIDC_Consent_Manager::revoke( $user_id, $client_id );
+
 		/**
 		 * Fires after a user's tokens were revoked.
 		 *

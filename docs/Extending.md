@@ -9,6 +9,8 @@ Keystone OIDC exposes WordPress filters and actions so you can adapt sign-in rul
 | Hook | Type | When it runs | Purpose |
 |---|---|---|---|
 | [`keystone_oidc_authorize_user`](#keystone_oidc_authorize_user) | filter | Authorization request of a logged-in user | Decide whether this user may sign in to this client |
+| [`keystone_oidc_skip_consent`](#keystone_oidc_skip_consent) | filter | Authorization request of a logged-in user | Decide whether to skip the consent screen |
+| [`keystone_oidc_consent_granted`](#keystone_oidc_consent_granted) | action | User approved on the consent screen | Keep your own record of approvals |
 | [`keystone_oidc_refresh_allowed`](#keystone_oidc_refresh_allowed) | filter | Refresh token grant | Re-check the user before new tokens are issued |
 | [`keystone_oidc_id_token_claims`](#claims-filters) | filter | ID token creation | Add or change ID token claims |
 | [`keystone_oidc_access_token_claims`](#claims-filters) | filter | Access token creation | Add or change access token claims |
@@ -55,6 +57,35 @@ add_filter( 'keystone_oidc_authorize_user', function ( $allowed, $user, $client_
 :::note
 This filter only controls **new sign-ins**. Tokens that were already issued stay valid. Pair it with [`keystone_oidc_refresh_allowed`](#keystone_oidc_refresh_allowed) and [token revocation](#revoking-tokens).
 :::
+
+## `keystone_oidc_skip_consent`
+
+Decides whether the consent screen is skipped for this request. The default is the client's *Consent* setting: *Never ask* skips, *Ask once, then remember* skips when the user already approved every requested scope, *Always ask* does not skip. `prompt=consent` is checked before the filter and always shows the screen. A public client is never skipped for a redirect URI that is not `https`, whatever the filter returns.
+
+```php
+apply_filters( 'keystone_oidc_skip_consent', bool $skip, WP_User $user, string $client_id, string $scope, string $redirect_uri );
+```
+
+Pair it with [`keystone_oidc_consent_granted`](#keystone_oidc_consent_granted) to keep your own record:
+
+```php
+add_action( 'keystone_oidc_consent_granted', function ( $user, $client_id, $scope ) {
+    update_user_meta( $user->ID, 'my_consent_' . $client_id, $scope );
+}, 10, 3 );
+
+add_filter( 'keystone_oidc_skip_consent', function ( $skip, $user, $client_id, $scope ) {
+    $approved = (string) get_user_meta( $user->ID, 'my_consent_' . $client_id, true );
+    return $skip || ( $approved && ! array_diff( explode( ' ', $scope ), explode( ' ', $approved ) ) );
+}, 10, 4 );
+```
+
+## `keystone_oidc_consent_granted`
+
+Fires when a user chooses **Allow** on the consent screen, before the code is issued. It does not fire when the screen was skipped.
+
+```php
+do_action( 'keystone_oidc_consent_granted', WP_User $user, string $client_id, string $scope );
+```
 
 ## `keystone_oidc_refresh_allowed`
 
