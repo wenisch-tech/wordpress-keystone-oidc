@@ -93,6 +93,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<input type="hidden" name="code_challenge" value="<?php echo esc_attr( $code_challenge ); ?>">
 				<input type="hidden" name="code_challenge_method" value="<?php echo esc_attr( $code_challenge_method ); ?>">
 			<?php endif; ?>
+			<?php if ( 'remember' === KEYSTONE_OIDC_Client_Manager::get_consent_mode( $client ) ) : ?>
+				<label class="remember">
+					<input type="checkbox" name="remember" value="1" checked>
+					<?php esc_html_e( 'Remember my choice for this application', 'keystone-oidc' ); ?>
+				</label>
+			<?php endif; ?>
 			<div class="actions">
 				<button type="submit" name="authorize" value="deny" class="btn btn-secondary">
 					<?php esc_html_e( 'Deny', 'keystone-oidc' ); ?>

@@ -244,3 +244,11 @@ h1 {
 		order: -1;
 	}
 }
+
+.remember {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin: 0 0 1rem;
+	font-size: 0.9rem;
+}

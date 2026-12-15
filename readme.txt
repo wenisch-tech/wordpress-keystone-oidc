@@ -117,7 +117,7 @@ Yes. Register a public client and use either an `https` redirect (Android App Li
 
 = Can users sign in without approving access every time? =
 
-Yes. Enable **Skip consent** on the client. Signed-in WordPress users then reach that application directly. It is off by default; enable it only for applications you operate yourself. Public clients are only skipped when they use an `https` redirect URI.
+Yes. Set the client's **Consent** option to *Never ask*, or to *Ask once, then remember* to ask each user only the first time. Signed-in WordPress users then reach that application directly. It is off by default; enable it only for applications you operate yourself. Public clients are only skipped when they use an `https` redirect URI.
 
 = Can I customize who may sign in or what is in the tokens? =
 

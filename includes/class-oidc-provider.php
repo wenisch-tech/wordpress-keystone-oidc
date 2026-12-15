@@ -320,11 +320,11 @@ class KEYSTONE_OIDC_Provider {
 		}
 
 		if ( isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'] ) {
-			$this->handle_authorize_post( $client_id, $redirect_uri, $scope, $state, $nonce, $code_challenge, $code_challenge_method );
+			$this->handle_authorize_post( $client, $redirect_uri, $scope, $state, $nonce, $code_challenge, $code_challenge_method );
 			return;
 		}
 
-		if ( ! in_array( 'consent', $prompts, true ) && KEYSTONE_OIDC_Client_Manager::can_skip_consent( $client, $redirect_uri ) ) {
+		if ( ! in_array( 'consent', $prompts, true ) && KEYSTONE_OIDC_Client_Manager::can_skip_consent( $client, $redirect_uri, wp_get_current_user(), $scope ) ) {
 			$this->issue_code_and_redirect( $client_id, $redirect_uri, $scope, $state, $nonce, $code_challenge, $code_challenge_method );
 			return;
 		}
@@ -337,7 +337,7 @@ class KEYSTONE_OIDC_Provider {
 		$this->render_consent_page( $client, $scope, $state, $nonce, $redirect_uri, $code_challenge, $code_challenge_method, $prompt );
 	}
 
-	private function handle_authorize_post( $client_id, $redirect_uri, $scope, $state, $nonce, $code_challenge, $code_challenge_method ) {
+	private function handle_authorize_post( $client, $redirect_uri, $scope, $state, $nonce, $code_challenge, $code_challenge_method ) {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing
 		$nonce_value = isset( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : '';
 		if ( ! wp_verify_nonce( $nonce_value, 'oidc_authorize' ) ) {
@@ -349,6 +349,26 @@ class KEYSTONE_OIDC_Provider {
 			$this->redirect_with_error( $redirect_uri, 'access_denied', 'User denied authorization.', $state );
 			return;
 		}
+
+		$client_id = $client->client_id;
+		$user      = wp_get_current_user();
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing
+		if ( ! empty( $_POST['remember'] ) && 'remember' === KEYSTONE_OIDC_Client_Manager::get_consent_mode( $client ) ) {
+			KEYSTONE_OIDC_Consent_Manager::grant( $user->ID, $client_id, $scope );
+		}
+
+		/**
+		 * Fires when a user approved access on the consent screen.
+		 *
+		 * Not fired when the screen was skipped. Use it with the `keystone_oidc_skip_consent`
+		 * filter to keep your own record of approvals.
+		 *
+		 * @param WP_User $user      User who approved.
+		 * @param string  $client_id Client ID.
+		 * @param string  $scope     Approved scope string.
+		 */
+		do_action( 'keystone_oidc_consent_granted', $user, $client_id, $scope );
 
 		$this->issue_code_and_redirect( $client_id, $redirect_uri, $scope, $state, $nonce, $code_challenge, $code_challenge_method );
 	}

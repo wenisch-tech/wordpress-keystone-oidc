@@ -206,11 +206,13 @@ $keystone_oidc_title = $keystone_oidc_is_edit
 				<tr>
 					<th scope="row"><?php esc_html_e( 'Consent', 'keystone-oidc' ); ?></th>
 					<td>
-						<label>
-							<input type="checkbox" name="skip_consent" value="1" <?php checked( $keystone_oidc_is_edit && ! empty( $client->skip_consent ) ); ?>>
-							<?php esc_html_e( 'Skip consent', 'keystone-oidc' ); ?>
-						</label>
-						<p class="description"><?php esc_html_e( 'Signed-in users reach the application without being asked to approve access. Enable this only for applications you operate yourself. Public clients are still asked unless the redirect URI uses https.', 'keystone-oidc' ); ?></p>
+						<?php $keystone_oidc_consent_mode = $keystone_oidc_is_edit ? KEYSTONE_OIDC_Client_Manager::get_consent_mode( $client ) : 'ask'; ?>
+						<select name="consent_mode" id="consent_mode">
+							<option value="ask" <?php selected( $keystone_oidc_consent_mode, 'ask' ); ?>><?php esc_html_e( 'Always ask', 'keystone-oidc' ); ?></option>
+							<option value="remember" <?php selected( $keystone_oidc_consent_mode, 'remember' ); ?>><?php esc_html_e( 'Ask once, then remember', 'keystone-oidc' ); ?></option>
+							<option value="skip" <?php selected( $keystone_oidc_consent_mode, 'skip' ); ?>><?php esc_html_e( 'Never ask (skip consent)', 'keystone-oidc' ); ?></option>
+						</select>
+						<p class="description"><?php esc_html_e( '"Ask once" shows the consent screen with a "Remember my choice" checkbox and skips it afterwards, as long as the same or fewer scopes are requested. Users can withdraw access on their profile page. "Never ask" signs users in without any screen: enable it only for applications you operate yourself. Public clients are still asked unless the redirect URI uses https.', 'keystone-oidc' ); ?></p>
 					</td>
 				</tr>
 			</table>

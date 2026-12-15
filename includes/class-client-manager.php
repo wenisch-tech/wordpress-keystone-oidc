@@ -58,6 +58,7 @@ class KEYSTONE_OIDC_Client_Manager {
 				allowed_scopes VARCHAR(500)   NOT NULL DEFAULT 'openid profile email',
 				client_type   VARCHAR(20)     NOT NULL DEFAULT 'confidential',
 				skip_consent  TINYINT(1)      NOT NULL DEFAULT 0,
+				consent_mode  VARCHAR(10)     NOT NULL DEFAULT 'ask',
 				created_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
 				updated_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 				PRIMARY KEY (id),
@@ -106,12 +107,21 @@ class KEYSTONE_OIDC_Client_Manager {
 	 * Run schema upgrades for installs that updated without re-activating.
 	 * dbDelta adds missing columns; existing rows default to client_type 'confidential'
 	 * and skip_consent 0.
+	 *
+	 * Before schema version 4 there was only the skip_consent flag. Clients that had it
+	 * enabled get consent_mode 'skip', so their behaviour does not change.
 	 */
 	public static function maybe_upgrade() {
-		if ( get_option( 'keystone_oidc_db_version' ) === KEYSTONE_OIDC_DB_VERSION ) {
+		$installed = get_option( 'keystone_oidc_db_version' );
+		if ( KEYSTONE_OIDC_DB_VERSION === $installed ) {
 			return;
 		}
 		self::create_tables();
+		if ( $installed && version_compare( (string) $installed, '4', '<' ) ) {
+			global $wpdb;
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+			$wpdb->query( "UPDATE {$wpdb->prefix}" . self::TABLE_CLIENTS . " SET consent_mode = 'skip' WHERE skip_consent = 1" );
+		}
 		self::invalidate_client_cache();
 		update_option( 'keystone_oidc_db_version', KEYSTONE_OIDC_DB_VERSION );
 	}
@@ -190,21 +200,73 @@ class KEYSTONE_OIDC_Client_Manager {
 	}
 
 	/**
+	 * Normalise a consent mode.
+	 *
+	 * @param string $mode Requested mode.
+	 * @return string 'ask', 'remember' or 'skip'.
+	 */
+	public static function sanitize_consent_mode( $mode ) {
+		return in_array( $mode, array( 'remember', 'skip' ), true ) ? $mode : 'ask';
+	}
+
+	/**
+	 * Consent mode of a client: 'ask' (always), 'remember' (ask once) or 'skip' (never).
+	 *
+	 * Falls back to the legacy skip_consent flag for rows without a consent_mode.
+	 *
+	 * @param object $client Client row.
+	 * @return string
+	 */
+	public static function get_consent_mode( $client ) {
+		if ( ! empty( $client->consent_mode ) && 'ask' !== $client->consent_mode ) {
+			return self::sanitize_consent_mode( $client->consent_mode );
+		}
+		return ! empty( $client->skip_consent ) ? 'skip' : 'ask';
+	}
+
+	/**
 	 * Whether an authorization request may be answered without the consent screen.
 	 *
-	 * The client must have "Skip consent" enabled. A public client has no secret,
-	 * so only an https redirect_uri identifies it well enough: custom schemes and
-	 * http loopback URIs can be claimed by another app (RFC 8252 section 8.6).
+	 * Mode 'skip' always skips. Mode 'remember' skips when the user already approved
+	 * every requested scope for this client. The `keystone_oidc_skip_consent` filter
+	 * can then override the decision. A public client has no secret, so only an https
+	 * redirect_uri identifies it well enough: custom schemes and http loopback URIs can
+	 * be claimed by another app (RFC 8252 section 8.6). That rule is applied last, so
+	 * neither a mode nor a filter can bypass it.
 	 *
-	 * @param object $client       Client row.
-	 * @param string $redirect_uri Validated redirect URI of the request.
+	 * @param object       $client       Client row.
+	 * @param string       $redirect_uri Validated redirect URI of the request.
+	 * @param WP_User|null $user         User signing in, if known.
+	 * @param string       $scope        Granted scope string of the request.
 	 * @return bool
 	 */
-	public static function can_skip_consent( $client, $redirect_uri ) {
-		if ( empty( $client->skip_consent ) ) {
+	public static function can_skip_consent( $client, $redirect_uri, $user = null, $scope = '' ) {
+		$mode = self::get_consent_mode( $client );
+		$skip = 'skip' === $mode;
+
+		if ( 'remember' === $mode && $user instanceof WP_User && $user->exists() ) {
+			$skip = KEYSTONE_OIDC_Consent_Manager::covers( $user->ID, $client->client_id, $scope );
+		}
+
+		/**
+		 * Filters whether the consent screen is skipped for this request.
+		 *
+		 * Runs for every authorization request of a logged-in user, after
+		 * `keystone_oidc_authorize_user`. `prompt=consent` is checked before this runs, and the
+		 * https rule for public clients is applied afterwards, so it cannot be overridden.
+		 *
+		 * @param bool         $skip         Whether to skip the consent screen.
+		 * @param WP_User|null $user         User signing in.
+		 * @param string       $client_id    Client ID.
+		 * @param string       $scope        Granted scope string.
+		 * @param string       $redirect_uri Validated redirect URI.
+		 */
+		$skip = (bool) apply_filters( 'keystone_oidc_skip_consent', $skip, $user, $client->client_id, $scope, $redirect_uri );
+
+		if ( $skip && self::is_public( $client ) && 0 !== stripos( $redirect_uri, 'https://' ) ) {
 			return false;
 		}
-		return ! self::is_public( $client ) || 0 === stripos( $redirect_uri, 'https://' );
+		return $skip;
 	}
 
 	/**
@@ -299,10 +361,13 @@ class KEYSTONE_OIDC_Client_Manager {
 	 * @param string $allowed_scopes Space-separated scopes.
 	 * @param string $client_type   'confidential' (default) or 'public'.
 	 * @param bool   $skip_consent  Whether users are signed in without the consent screen.
+	 * @param string $consent_mode  'ask', 'remember' or 'skip'; null derives it from $skip_consent.
 	 * @return array|WP_Error Array with 'client_id' and 'client_secret' (plaintext) on success.
 	 */
-	public static function create_client( $name, array $redirect_uris, $allowed_scopes = 'openid profile email', $client_type = 'confidential', $skip_consent = false ) {
+	public static function create_client( $name, array $redirect_uris, $allowed_scopes = 'openid profile email', $client_type = 'confidential', $skip_consent = false, $consent_mode = null ) {
 		global $wpdb;
+
+		$consent_mode = null === $consent_mode ? ( $skip_consent ? 'skip' : 'ask' ) : self::sanitize_consent_mode( $consent_mode );
 
 		$redirect_uris = self::sanitize_redirect_uris( $redirect_uris, $client_type );
 		if ( is_wp_error( $redirect_uris ) ) {
@@ -323,9 +388,10 @@ class KEYSTONE_OIDC_Client_Manager {
 				'redirect_uris' => wp_json_encode( $redirect_uris ),
 				'allowed_scopes' => sanitize_text_field( $allowed_scopes ),
 				'client_type'   => self::sanitize_client_type( $client_type ),
-				'skip_consent'  => $skip_consent ? 1 : 0,
+				'skip_consent'  => 'skip' === $consent_mode ? 1 : 0,
+				'consent_mode'  => $consent_mode,
 			),
-			array( '%s', '%s', '%s', '%s', '%s', '%s', '%d' )
+			array( '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s' )
 		);
 
 		if ( false === $result ) {
@@ -349,10 +415,23 @@ class KEYSTONE_OIDC_Client_Manager {
 	 * @param string $allowed_scopes Space-separated scopes.
 	 * @param string $client_type    'confidential' or 'public'.
 	 * @param bool|null $skip_consent Skip the consent screen; null keeps the stored value.
+	 *                                A falsy value only turns off mode 'skip'.
+	 * @param string|null $consent_mode 'ask', 'remember' or 'skip'; takes precedence over $skip_consent.
 	 * @return bool|WP_Error
 	 */
-	public static function update_client( $client_id, $name, array $redirect_uris, $allowed_scopes, $client_type = 'confidential', $skip_consent = null ) {
+	public static function update_client( $client_id, $name, array $redirect_uris, $allowed_scopes, $client_type = 'confidential', $skip_consent = null, $consent_mode = null ) {
 		global $wpdb;
+
+		$existing = self::get_client( $client_id );
+		if ( null !== $consent_mode ) {
+			$consent_mode = self::sanitize_consent_mode( $consent_mode );
+		} elseif ( null !== $skip_consent ) {
+			if ( $skip_consent ) {
+				$consent_mode = 'skip';
+			} elseif ( $existing && 'skip' === self::get_consent_mode( $existing ) ) {
+				$consent_mode = 'ask';
+			}
+		}
 
 		$redirect_uris = self::sanitize_redirect_uris( $redirect_uris, $client_type );
 		if ( is_wp_error( $redirect_uris ) ) {
@@ -366,8 +445,10 @@ class KEYSTONE_OIDC_Client_Manager {
 			'client_type'    => self::sanitize_client_type( $client_type ),
 		);
 		$formats = array( '%s', '%s', '%s', '%s' );
-		if ( null !== $skip_consent ) {
-			$data['skip_consent'] = $skip_consent ? 1 : 0;
+		if ( null !== $consent_mode ) {
+			$data['consent_mode'] = $consent_mode;
+			$data['skip_consent'] = 'skip' === $consent_mode ? 1 : 0;
+			$formats[]            = '%s';
 			$formats[]            = '%d';
 		}
 
@@ -385,6 +466,16 @@ class KEYSTONE_OIDC_Client_Manager {
 		}
 
 		self::invalidate_client_cache( $client_id );
+
+		// Remembered approvals no longer apply when the client's scopes shrink or it stops remembering.
+		if ( $existing ) {
+			$mode_after = null !== $consent_mode ? $consent_mode : self::get_consent_mode( $existing );
+			$old_scopes = array_filter( explode( ' ', (string) $existing->allowed_scopes ) );
+			$new_scopes = array_filter( explode( ' ', sanitize_text_field( $allowed_scopes ) ) );
+			if ( 'remember' !== $mode_after || array_diff( $old_scopes, $new_scopes ) ) {
+				KEYSTONE_OIDC_Consent_Manager::revoke_client( $client_id );
+			}
+		}
 
 		return true;
 	}
@@ -435,6 +526,7 @@ class KEYSTONE_OIDC_Client_Manager {
 		// phpcs:enable
 
 		self::invalidate_client_cache( $client_id );
+		KEYSTONE_OIDC_Consent_Manager::revoke_client( $client_id );
 
 		return false !== $result;
 	}

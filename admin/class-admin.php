@@ -18,6 +18,9 @@ class KEYSTONE_OIDC_Admin {
 		add_action( 'admin_post_keystone_oidc_delete_client', array( $this, 'handle_delete_client' ) );
 		add_action( 'admin_post_keystone_oidc_reset_secret', array( $this, 'handle_reset_secret' ) );
 		add_action( 'admin_post_keystone_oidc_rotate_keys', array( $this, 'handle_rotate_keys' ) );
+		add_action( 'show_user_profile', array( $this, 'render_profile_consents' ) );
+		add_action( 'edit_user_profile', array( $this, 'render_profile_consents' ) );
+		add_action( 'admin_post_keystone_oidc_withdraw_consent', array( $this, 'handle_withdraw_consent' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( KEYSTONE_OIDC_PLUGIN_FILE ), array( $this, 'add_plugin_action_links' ) );
 		add_filter( 'plugin_row_meta', array( $this, 'add_plugin_row_meta' ), 10, 2 );
 	}
@@ -179,6 +182,79 @@ class KEYSTONE_OIDC_Admin {
 	}
 
 	/**
+	 * "Connected applications" section on the profile page: remembered approvals with a withdraw button.
+	 *
+	 * @param WP_User $user Profile owner.
+	 */
+	public function render_profile_consents( $user ) {
+		if ( ! current_user_can( 'edit_user', $user->ID ) ) {
+			return;
+		}
+		$consents = KEYSTONE_OIDC_Consent_Manager::get( $user->ID );
+		if ( ! $consents ) {
+			return;
+		}
+		?>
+		<h2><?php esc_html_e( 'Connected applications', 'keystone-oidc' ); ?></h2>
+		<table class="form-table" role="presentation">
+			<?php foreach ( $consents as $client_id => $consent ) : ?>
+				<?php
+				$client = KEYSTONE_OIDC_Client_Manager::get_client( $client_id );
+				if ( ! $client ) {
+					continue;
+				}
+				$withdraw_url = wp_nonce_url(
+					add_query_arg(
+						array(
+							'action'    => 'keystone_oidc_withdraw_consent',
+							'user_id'   => $user->ID,
+							'client_id' => $client_id,
+						),
+						admin_url( 'admin-post.php' )
+					),
+					'keystone_oidc_withdraw_consent_' . $user->ID . '_' . $client_id
+				);
+				?>
+				<tr>
+					<th scope="row"><?php echo esc_html( $client->client_name ); ?></th>
+					<td>
+						<?php
+						printf(
+							/* translators: 1: scopes, 2: date */
+							esc_html__( 'Allowed: %1$s (since %2$s)', 'keystone-oidc' ),
+							esc_html( $consent['scope'] ),
+							esc_html( wp_date( get_option( 'date_format' ), (int) $consent['granted_at'] ) )
+						);
+						?>
+						<a class="button" href="<?php echo esc_url( $withdraw_url ); ?>"><?php esc_html_e( 'Remove access', 'keystone-oidc' ); ?></a>
+					</td>
+				</tr>
+			<?php endforeach; ?>
+		</table>
+		<?php
+	}
+
+	/**
+	 * Withdraw a remembered approval and revoke the user's tokens for that client.
+	 */
+	public function handle_withdraw_consent() {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended
+		$user_id   = isset( $_GET['user_id'] ) ? absint( $_GET['user_id'] ) : 0;
+		$client_id = isset( $_GET['client_id'] ) ? sanitize_text_field( wp_unslash( $_GET['client_id'] ) ) : '';
+		// phpcs:enable
+		check_admin_referer( 'keystone_oidc_withdraw_consent_' . $user_id . '_' . $client_id );
+		if ( ! $user_id || ! current_user_can( 'edit_user', $user_id ) ) {
+			wp_die( esc_html__( 'Permission denied.', 'keystone-oidc' ) );
+		}
+
+		KEYSTONE_OIDC_Token_Manager::revoke_user_tokens( $user_id, $client_id );
+		KEYSTONE_OIDC_Consent_Manager::revoke( $user_id, $client_id );
+
+		wp_safe_redirect( get_current_user_id() === $user_id ? get_edit_profile_url( $user_id ) : get_edit_user_link( $user_id ) );
+		exit;
+	}
+
+	/**
 	 * Build an unescaped admin URL for redirecting to a client edit view.
 	 *
 	 * wp_nonce_url() returns an HTML-escaped URL, which is not suitable for
@@ -219,7 +295,7 @@ class KEYSTONE_OIDC_Admin {
 		$redirect_uris = isset( $_POST['redirect_uris'] ) ? sanitize_textarea_field( wp_unslash( $_POST['redirect_uris'] ) ) : '';
 		$scopes        = isset( $_POST['allowed_scopes'] ) ? sanitize_text_field( wp_unslash( $_POST['allowed_scopes'] ) ) : 'openid profile email';
 		$client_type   = KEYSTONE_OIDC_Client_Manager::sanitize_client_type( isset( $_POST['client_type'] ) ? sanitize_text_field( wp_unslash( $_POST['client_type'] ) ) : 'confidential' );
-		$skip_consent  = ! empty( $_POST['skip_consent'] );
+		$consent_mode  = KEYSTONE_OIDC_Client_Manager::sanitize_consent_mode( isset( $_POST['consent_mode'] ) ? sanitize_text_field( wp_unslash( $_POST['consent_mode'] ) ) : 'ask' );
 		// phpcs:enable
 
 		if ( empty( $name ) || empty( $redirect_uris ) ) {
@@ -242,7 +318,7 @@ class KEYSTONE_OIDC_Admin {
 
 		if ( $client_id ) {
 			// Update existing.
-			$result = KEYSTONE_OIDC_Client_Manager::update_client( $client_id, $name, $uris, $scopes, $client_type, $skip_consent );
+			$result = KEYSTONE_OIDC_Client_Manager::update_client( $client_id, $name, $uris, $scopes, $client_type, null, $consent_mode );
 			if ( is_wp_error( $result ) ) {
 				$error_code = 'invalid_redirect_uri' === $result->get_error_code() ? 'invalid_redirect_uri' : 'db_error';
 				wp_safe_redirect( $this->get_client_redirect_url( $client_id, array( 'error' => $error_code ) ) );
@@ -251,7 +327,7 @@ class KEYSTONE_OIDC_Admin {
 			wp_safe_redirect( $this->get_client_redirect_url( $client_id, array( 'updated' => '1' ) ) );
 		} else {
 			// Create new.
-			$result = KEYSTONE_OIDC_Client_Manager::create_client( $name, $uris, $scopes, $client_type, $skip_consent );
+			$result = KEYSTONE_OIDC_Client_Manager::create_client( $name, $uris, $scopes, $client_type, false, $consent_mode );
 			if ( is_wp_error( $result ) ) {
 				$error_code = 'invalid_redirect_uri' === $result->get_error_code() ? 'invalid_redirect_uri' : 'db_error';
 				wp_safe_redirect( add_query_arg( array( 'page' => 'wp-oidc-add-client', 'error' => $error_code ), admin_url( 'admin.php' ) ) );
