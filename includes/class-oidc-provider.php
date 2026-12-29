@@ -64,9 +64,10 @@ class KEYSTONE_OIDC_Provider {
 	 * Uses http_build_query() (RFC 3986) instead of add_query_arg(): add_query_arg()
 	 * leaves '=' and '+' unencoded in values and then strips a trailing '=' from
 	 * values ending in one, corrupting padded base64 `state` values (e.g. a state
-	 * ending in '==' loses a pad character). Any fragment is dropped, matching
-	 * add_query_arg() behaviour; redirect URIs must not carry fragments anyway
-	 * (RFC 6749 §3.1.2).
+	 * ending in '==' loses a pad character). Any fragment is stripped: RFC 6749
+	 * §3.1.2 forbids fragment components in redirect URIs, and
+	 * validate_redirect_uri() only accepts registered URIs verbatim, so a fragment
+	 * can only appear on a misconfigured client.
 	 *
 	 * @param array  $params       Query parameters to append.
 	 * @param string $redirect_uri Base URL (may already contain a query string).
