@@ -388,7 +388,10 @@ class KEYSTONE_OIDC_Provider {
 
 		// The response carries a code, so it must never be cached.
 		nocache_headers();
-		wp_redirect( add_query_arg( $params, $redirect_uri ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
+		// Use http_build_query, not add_query_arg: add_query_arg leaves '=' unencoded in
+		// values and drops a trailing base64 pad char from padded OAuth2 states (e.g.
+		// Vaultwarden's '==' state), corrupting the state on the callback redirect.
+		wp_redirect( $redirect_uri . ( false === strpos( $redirect_uri, '?' ) ? '?' : '&' ) . http_build_query( $params ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
 		exit;
 	}
 
@@ -622,7 +625,10 @@ class KEYSTONE_OIDC_Provider {
 		if ( $state ) {
 			$params['state'] = $state;
 		}
-		wp_redirect( add_query_arg( $params, $redirect_uri ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
+		// Use http_build_query, not add_query_arg: add_query_arg leaves '=' unencoded in
+		// values and drops a trailing base64 pad char from padded OAuth2 states (e.g.
+		// Vaultwarden's '==' state), corrupting the state on the callback redirect.
+		wp_redirect( $redirect_uri . ( false === strpos( $redirect_uri, '?' ) ? '?' : '&' ) . http_build_query( $params ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
 		exit;
 	}
 }
