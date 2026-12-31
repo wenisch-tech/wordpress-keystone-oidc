@@ -58,6 +58,31 @@ class KEYSTONE_OIDC_Provider {
 		return $site_base . self::get_endpoint_base_path() . ltrim( $relative_path, '/' );
 	}
 
+	/**
+	 * Build a redirect URL with OAuth2 parameters.
+	 *
+	 * Uses http_build_query() (RFC 3986) instead of add_query_arg(): add_query_arg()
+	 * leaves '=' and '+' unencoded in values and then strips a trailing '=' from
+	 * values ending in one, corrupting padded base64 `state` values (e.g. a state
+	 * ending in '==' loses a pad character). Any fragment is stripped: RFC 6749
+	 * §3.1.2 forbids fragment components in redirect URIs, and
+	 * validate_redirect_uri() only accepts registered URIs verbatim, so a fragment
+	 * can only appear on a misconfigured client.
+	 *
+	 * @param array  $params       Query parameters to append.
+	 * @param string $redirect_uri Base URL (may already contain a query string).
+	 * @return string
+	 */
+	public static function build_redirect_url( $params, $redirect_uri ) {
+		$frag = strstr( $redirect_uri, '#' );
+		if ( $frag ) {
+			$redirect_uri = substr( $redirect_uri, 0, -strlen( $frag ) );
+		}
+
+		$separator = ( false === strpos( $redirect_uri, '?' ) ) ? '?' : '&';
+		return $redirect_uri . $separator . http_build_query( $params, '', '&', PHP_QUERY_RFC3986 );
+	}
+
 	public function __construct() {
 		add_action( 'plugins_loaded', array( 'KEYSTONE_OIDC_Client_Manager', 'maybe_upgrade' ) );
 		add_action( 'init', array( $this, 'register_rewrite_rules' ) );
@@ -295,7 +320,7 @@ class KEYSTONE_OIDC_Provider {
 					'prompt'                => $prompt,
 				)
 			);
-			$authorize_url = add_query_arg( $authorize_params, self::get_endpoint_url( 'oauth/authorize' ) );
+			$authorize_url = self::build_redirect_url( $authorize_params, self::get_endpoint_url( 'oauth/authorize' ) );
 			wp_safe_redirect( wp_login_url( $authorize_url ) );
 			exit;
 		}
@@ -388,7 +413,7 @@ class KEYSTONE_OIDC_Provider {
 
 		// The response carries a code, so it must never be cached.
 		nocache_headers();
-		wp_redirect( add_query_arg( $params, $redirect_uri ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
+		wp_redirect( self::build_redirect_url( $params, $redirect_uri ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
 		exit;
 	}
 
@@ -401,7 +426,7 @@ class KEYSTONE_OIDC_Provider {
 			'roles'   => __( 'Access your WordPress roles', 'keystone-oidc' ),
 		);
 		$requested_scopes = explode( ' ', $scope );
-		$authorize_url    = add_query_arg(
+		$authorize_url    = self::build_redirect_url(
 			array_filter(
 				array(
 					'response_type'         => 'code',
@@ -622,7 +647,7 @@ class KEYSTONE_OIDC_Provider {
 		if ( $state ) {
 			$params['state'] = $state;
 		}
-		wp_redirect( add_query_arg( $params, $redirect_uri ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
+		wp_redirect( self::build_redirect_url( $params, $redirect_uri ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
 		exit;
 	}
 }
