@@ -1,5 +1,15 @@
 == Changelog ==
 
+= 3.2.2 =
+### [3.2.2](https://github.com/wenisch-tech/wordpress-keystone-oidc/compare/v3.2.1...v3.2.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* preserve base64 padding in OAuth2 state on redirects ([#30](https://github.com/wenisch-tech/wordpress-keystone-oidc/issues/30)) ([778ff3f](https://github.com/wenisch-tech/wordpress-keystone-oidc/commit/778ff3f3b6a5f6c44927449a7d3089854f7747a3))
+
+
+
 = 3.2.1 =
 ### [3.2.1](https://github.com/wenisch-tech/wordpress-keystone-oidc/compare/v3.2.0...v3.2.1) (2026-12-15)
 

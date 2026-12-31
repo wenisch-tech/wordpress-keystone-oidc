@@ -3,7 +3,7 @@ Contributors: jfwenisch
 Tags: oidc, openid-connect, sso, authentication, oauth2
 Requires at least: 5.6
 Tested up to: 7.2
-Stable tag: 3.2.1
+Stable tag: 3.2.2
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -124,6 +124,16 @@ Yes. Set the client's **Consent** option to *Never ask*, or to *Ask once, then r
 Yes. Keystone OIDC provides filters to allow or deny sign-in (`keystone_oidc_authorize_user`), re-check users on refresh (`keystone_oidc_refresh_allowed`), add custom claims to the ID token, access token and UserInfo response, and change token lifetimes. `KEYSTONE_OIDC_Token_Manager::revoke_user_tokens()` revokes a user's tokens, which also happens automatically when a user is deleted or changes their password. See the "Extending with hooks" page in the documentation.
 
 == Changelog ==
+
+= 3.2.2 =
+### [3.2.2](https://github.com/wenisch-tech/wordpress-keystone-oidc/compare/v3.2.1...v3.2.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* preserve base64 padding in OAuth2 state on redirects ([#30](https://github.com/wenisch-tech/wordpress-keystone-oidc/issues/30)) ([778ff3f](https://github.com/wenisch-tech/wordpress-keystone-oidc/commit/778ff3f3b6a5f6c44927449a7d3089854f7747a3))
+
+
 
 = 3.2.1 =
 ### [3.2.1](https://github.com/wenisch-tech/wordpress-keystone-oidc/compare/v3.2.0...v3.2.1) (2026-12-15)
