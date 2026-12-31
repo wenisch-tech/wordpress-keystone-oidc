@@ -35,6 +35,21 @@ function keystone_oidc_sanitize_oauth2_state( $state ) {
 	return $state;
 }
 
+/**
+ * Add query parameters to a URL, percent-encoding their values.
+ *
+ * add_query_arg() does not encode new values and drops a trailing "=", which
+ * changes a padded Base64 `state` on the way back to the client. An "&", "+" or
+ * "#" in a value would corrupt it too.
+ *
+ * @param array  $params Parameter names and raw (unencoded) values.
+ * @param string $url    URL to add them to.
+ * @return string URL with the parameters.
+ */
+function keystone_oidc_add_query_params( array $params, $url ) {
+	return add_query_arg( array_map( 'rawurlencode', $params ), $url );
+}
+
 class KEYSTONE_OIDC_Provider {
 	const ENDPOINT_BASE_PATH = 'wenisch-tech/keystone-oidc';
 
@@ -295,7 +310,7 @@ class KEYSTONE_OIDC_Provider {
 					'prompt'                => $prompt,
 				)
 			);
-			$authorize_url = add_query_arg( $authorize_params, self::get_endpoint_url( 'oauth/authorize' ) );
+			$authorize_url = keystone_oidc_add_query_params( $authorize_params, self::get_endpoint_url( 'oauth/authorize' ) );
 			wp_safe_redirect( wp_login_url( $authorize_url ) );
 			exit;
 		}
@@ -388,7 +403,7 @@ class KEYSTONE_OIDC_Provider {
 
 		// The response carries a code, so it must never be cached.
 		nocache_headers();
-		wp_redirect( add_query_arg( $params, $redirect_uri ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
+		wp_redirect( keystone_oidc_add_query_params( $params, $redirect_uri ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
 		exit;
 	}
 
@@ -401,7 +416,7 @@ class KEYSTONE_OIDC_Provider {
 			'roles'   => __( 'Access your WordPress roles', 'keystone-oidc' ),
 		);
 		$requested_scopes = explode( ' ', $scope );
-		$authorize_url    = add_query_arg(
+		$authorize_url    = keystone_oidc_add_query_params(
 			array_filter(
 				array(
 					'response_type'         => 'code',
@@ -622,7 +637,7 @@ class KEYSTONE_OIDC_Provider {
 		if ( $state ) {
 			$params['state'] = $state;
 		}
-		wp_redirect( add_query_arg( $params, $redirect_uri ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
+		wp_redirect( keystone_oidc_add_query_params( $params, $redirect_uri ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
 		exit;
 	}
 }
